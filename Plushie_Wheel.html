@@ -1,0 +1,257 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Plushie Wheel 🧸</title>
+<style>
+* { box-sizing:border-box }
+body {
+  margin:0; padding:24px 14px;
+  background:linear-gradient(135deg,#ffe4ef,#e9e5ff,#dff6ff);
+  font-family:Arial,sans-serif;color:#493b58;text-align:center;
+}
+h1 {font-size:32px;margin:10px}
+.sub {color:#76667f;margin-bottom:20px}
+.container {max-width:650px;margin:auto}
+.wheel-wrap {position:relative;width:min(88vw,430px);margin:20px auto}
+canvas {width:100%;height:auto;display:block}
+.pointer {
+ position:absolute;top:-9px;left:50%;transform:translateX(-50%);
+ border-left:18px solid transparent;
+ border-right:18px solid transparent;
+ border-top:38px solid #493b58;z-index:2;
+}
+button {
+ border:0;border-radius:30px;padding:14px 25px;
+ font-size:16px;font-weight:bold;cursor:pointer;
+ background:#a77bd4;color:white;margin:6px;
+ box-shadow:0 4px 10px #0002;
+}
+button:disabled {opacity:.5}
+.secondary {background:#e8d8f5;color:#493b58}
+#status {min-height:25px;color:#806a91}
+#winner {
+ display:none;background:white;border-radius:22px;
+ padding:20px;margin:22px auto;max-width:420px;
+ box-shadow:0 5px 20px #0002;
+}
+#winner img {width:190px;height:190px;object-fit:contain;
+ border-radius:16px}
+#winner h2 {margin:10px}
+.price {font-size:23px;font-weight:bold;color:#9a64bd}
+a {color:#9160bb;font-weight:bold}
+.items {
+ display:grid;grid-template-columns:repeat(2,1fr);
+ gap:12px;margin-top:28px;text-align:left;
+}
+.item {
+ background:white;border-radius:15px;padding:10px;
+ display:flex;gap:10px;align-items:center;
+ box-shadow:0 2px 8px #0001;min-width:0;
+}
+.item img {width:65px;height:65px;object-fit:contain}
+.item strong {font-size:13px}
+.item small {display:block;margin-top:5px;color:#8a7197}
+.item a {font-size:12px}
+@media(max-width:380px) {
+ .items {grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>🧸 My Plushie Wheel 🎀</h1>
+<p class="sub">Which cuddly friend will you get?</p>
+
+<div class="wheel-wrap">
+ <div class="pointer"></div>
+ <canvas id="wheel" width="700" height="700"></canvas>
+</div>
+
+<button id="spin" onclick="spin()">🎡 SPIN THE WHEEL!</button>
+<button class="secondary" onclick="reset()">Reset all</button>
+<p id="status">Good luck! 💗</p>
+
+<div id="winner">
+ <h2>🎉 THE WINNER IS... 🎉</h2>
+ <img id="winImage" alt="Winning plushie">
+ <h2 id="winName"></h2>
+ <div class="price" id="winPrice"></div>
+ <p><a id="winLink" target="_blank" rel="noopener">View plushie in shop ↗</a></p>
+ <button onclick="removeWinner()">Remove winner & spin again</button>
+ <button class="secondary" onclick="closeWinner()">Keep everyone</button>
+</div>
+
+<h2>💗 The plushie contestants</h2>
+<div class="items" id="items"></div>
+</div>
+
+<script>
+const shop = "https://emotionalsupportstuffedanimals.com.au/products/";
+
+const plushies = [
+ {name:"Chap – Yellow Lab",handle:"chap-yellow-lab-by-douglas"},
+ {name:"River – Great Pyrenees",handle:"river-dlux-great-pyrenees"},
+ {name:"Dunham – Shiba Inu",handle:"dunham-shibu-inu"},
+ {name:"Maddie – Soft White Bunny",handle:"maddie-soft-white-bunny-by-douglas"},
+ {name:"Beckie – Soft Cat",handle:"beckie-soft-cat-by-douglas"},
+ {name:"Harold – Basset Hound",handle:"harold-basset-hound-by-douglas"},
+ {name:"Tashette – Bengal Cat",handle:"tashette-bengal-cat-by-douglas"},
+ {name:"Mango – Orange Cat",handle:"mango-orange-cat-by-douglas"}
+];
+
+const colours=[
+ "#f5a6c8","#b9a0e8","#8dcce8","#f7c78e",
+ "#a9d9b5","#f0a6a6","#d3b2e8","#f5d77e"
+];
+
+let active=[...plushies];
+let angle=0, busy=false, selected=null;
+const canvas=document.getElementById("wheel");
+const ctx=canvas.getContext("2d");
+
+async function loadProducts(){
+ for(const p of plushies){
+  p.link=shop+p.handle;
+  p.price="Loading price…";
+  p.image="";
+  try{
+   const response=await fetch(p.link+".js");
+   if(!response.ok) throw Error("Unavailable");
+   const data=await response.json();
+   p.price=new Intl.NumberFormat("en-AU",{
+    style:"currency",currency:"AUD"
+   }).format(data.price/100);
+   p.image=data.featured_image || data.images?.[0] || "";
+  }catch(e){
+   p.price="See shop for price";
+  }
+ }
+ renderItems();
+ drawWheel();
+}
+function drawWheel(){
+ const n=active.length;
+ ctx.clearRect(0,0,700,700);
+ if(!n){
+  ctx.beginPath();ctx.arc(350,350,320,0,Math.PI*2);
+  ctx.fillStyle="#eee1f5";ctx.fill();
+  ctx.fillStyle="#493b58";ctx.font="bold 30px Arial";
+  ctx.textAlign="center";ctx.fillText("All done! 💗",350,360);
+  return;
+ }
+ const arc=2*Math.PI/n;
+ active.forEach((p,i)=>{
+  const start=angle+i*arc;
+  ctx.beginPath();
+  ctx.moveTo(350,350);
+  ctx.arc(350,350,320,start,start+arc);
+  ctx.closePath();
+  ctx.fillStyle=colours[plushies.indexOf(p)];
+  ctx.fill();
+  ctx.strokeStyle="white";ctx.lineWidth=5;ctx.stroke();
+
+  ctx.save();
+  ctx.translate(350,350);
+  ctx.rotate(start+arc/2);
+  ctx.textAlign="right";
+  ctx.fillStyle="#493b58";
+  ctx.font="bold 20px Arial";
+  let name=p.name.split(" – ")[0];
+  ctx.fillText(name,290,7);
+  ctx.restore();
+ });
+ ctx.beginPath();ctx.arc(350,350,48,0,Math.PI*2);
+ ctx.fillStyle="white";ctx.fill();
+ ctx.strokeStyle="#493b58";ctx.lineWidth=5;ctx.stroke();
+ ctx.fillStyle="#493b58";ctx.textAlign="center";
+ ctx.font="bold 27px Arial";ctx.fillText("🧸",350,360);
+}
+function renderItems(){
+ const box=document.getElementById("items");
+ box.innerHTML="";
+ active.forEach(p=>{
+  const div=document.createElement("div");
+  div.className="item";
+  const img=document.createElement("img");
+  img.src=p.image || "";
+  img.alt=p.name;
+  img.onerror=()=>img.style.display="none";
+  const details=document.createElement("div");
+  const name=document.createElement("strong");
+  name.textContent=p.name;
+  const price=document.createElement("small");
+  price.textContent=p.price;
+  const link=document.createElement("a");
+  link.href=p.link;link.target="_blank";
+  link.rel="noopener";link.textContent="View product ↗";
+  details.append(name,price,document.createElement("br"),link);
+  div.append(img,details);box.append(div);
+ });
+}
+function spin(){
+ if(busy||active.length===0)return;
+ if(active.length===1){
+  showWinner(active[0]);return;
+ }
+ busy=true;
+ document.getElementById("spin").disabled=true;
+ document.getElementById("winner").style.display="none";
+ const arc=2*Math.PI/active.length;
+ const chosen=Math.floor(Math.random()*active.length);
+ const target=-Math.PI/2-(chosen+.5)*arc;
+ const current=((angle%(2*Math.PI))+2*Math.PI)%(2*Math.PI);
+ let difference=((target-current)%(2*Math.PI)+2*Math.PI)%(2*Math.PI);
+ const start=angle;
+ const finish=start+Math.PI*12+difference;
+ const duration=4800;
+ const beginning=performance.now();
+ function animate(now){
+  const t=Math.min(1,(now-beginning)/duration);
+  const ease=1-Math.pow(1-t,4);
+  angle=start+(finish-start)*ease;
+  drawWheel();
+  if(t<1)requestAnimationFrame(animate);
+  else{
+   angle=finish%(2*Math.PI);
+   selected=active[chosen];
+   busy=false;
+   document.getElementById("spin").disabled=false;
+   showWinner(selected);
+  }
+ }
+ requestAnimationFrame(animate);
+}
+function showWinner(p){
+ selected=p;
+ document.getElementById("winName").textContent=p.name;
+ document.getElementById("winPrice").textContent=p.price;
+ document.getElementById("winImage").src=p.image||"";
+ document.getElementById("winLink").href=p.link;
+ document.getElementById("winner").style.display="block";
+ document.getElementById("status").textContent="We have a winner! 🎉";
+}
+function removeWinner(){
+ if(!selected)return;
+ active=active.filter(p=>p!==selected);
+ selected=null;
+ document.getElementById("winner").style.display="none";
+ renderItems();drawWheel();
+ document.getElementById("status").textContent="Winner removed! Spin again 💗";
+}
+function closeWinner(){
+ document.getElementById("winner").style.display="none";
+ selected=null;
+}
+function reset(){
+ active=[...plushies];angle=0;selected=null;
+ document.getElementById("winner").style.display="none";
+ document.getElementById("status").textContent="Everyone is back! 🎀";
+ renderItems();drawWheel();
+}
+loadProducts();
+</script>
+</body>
+</html>
